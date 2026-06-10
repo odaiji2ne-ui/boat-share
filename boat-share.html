@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>BOAT SHARE</title>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body { font-family: 'Hiragino Sans', 'Meiryo', sans-serif; background: linear-gradient(160deg, #0A1628 0%, #0D2347 50%, #0A1A35 100%); color: #E2F0FF; min-height: 100vh; padding-bottom: 80px; }
+
+#app { display: none; }
+
+/* Header */
+.header { background: linear-gradient(180deg, rgba(14,165,233,0.15) 0%, transparent 100%); border-bottom: 1px solid rgba(14,165,233,0.2); padding: 16px 16px 12px; position: sticky; top: 0; z-index: 10; backdrop-filter: blur(12px); }
+.header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.header-title { display: flex; align-items: center; gap: 10px; }
+.header-title .icon { font-size: 26px; }
+.header-title h1 { font-size: 17px; font-weight: 700; color: #7DD3FC; letter-spacing: 0.05em; }
+.header-title p { font-size: 10px; color: #64748B; }
+.sync-btn { padding: 4px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.08); color: #34D399; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 4px; }
+.sync-btn.error { color: #F87171; border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.1); }
+.sync-btn.syncing { color: #F59E0B; }
+.sync-time { font-size: 10px; color: #475569; text-align: right; margin-top: 2px; }
+
+.member-tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; align-items: center; }
+.member-tab { padding: 6px 12px; border-radius: 20px; border: 2px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.05); color: #94A3B8; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.member-tab.active { }
+.settings-btn { margin-left: auto; flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.08); color: #94A3B8; font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+
+.content { padding: 14px 16px; }
+.notice { padding: 8px 14px; border-radius: 10px; font-size: 12px; margin-bottom: 12px; }
+.notice.ok { background: rgba(52,211,153,0.08); border: 1px solid rgba(52,211,153,0.2); color: #34D399; }
+.notice.err { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); color: #FCA5A5; }
+
+.month-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.nav-btn { width: 36px; height: 36px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.08); color: #7DD3FC; font-size: 20px; cursor: pointer; }
+.month-label { font-size: 19px; font-weight: 700; }
+
+.day-headers { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 3px; }
+.day-header { text-align: center; font-size: 11px; font-weight: 600; padding: 3px 0; }
+
+.calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.cal-day { aspect-ratio: 1; border-radius: 10px; border: 2px solid rgba(255,255,255,0.06); background: rgba(255,255,255,0.03); cursor: pointer; padding: 3px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; position: relative; overflow: hidden; }
+.cal-day.today { border-color: #7DD3FC; }
+.cal-day.mine { }
+.cal-day.has-entries { background: rgba(255,255,255,0.06); }
+.cal-num { font-size: 13px; font-weight: 500; line-height: 1; }
+.cal-dots { display: flex; flex-wrap: wrap; gap: 1px; justify-content: center; }
+.cal-dot { width: 8px; height: 8px; border-radius: 50%; }
+.conflict-badge { position: absolute; top: 2px; right: 2px; width: 6px; height: 6px; border-radius: 50%; background: #F59E0B; }
+
+.legend { margin-top: 18px; padding: 12px 14px; background: rgba(255,255,255,0.04); border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); }
+.legend-title { font-size: 11px; color: #64748B; margin-bottom: 8px; letter-spacing: 0.08em; }
+.legend-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
+.legend-item { display: flex; align-items: center; gap: 4px; font-size: 11px; color: #94A3B8; }
+.legend-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+/* Modal */
+.modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: flex-end; justify-content: center; z-index: 50; }
+.modal { width: 100%; max-width: 480px; background: linear-gradient(160deg, #0D2347, #0A1628); border-radius: 20px 20px 0 0; padding: 22px 18px 40px; max-height: 92vh; overflow-y: auto; animation: slideUp 0.25s ease; }
+@keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+.modal-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; }
+.modal-date { font-size: 26px; font-weight: 700; color: #7DD3FC; }
+.modal-dow { font-size: 15px; margin-left: 6px; }
+.close-btn { background: rgba(255,255,255,0.1); border: none; border-radius: 8px; color: #94A3B8; padding: 4px 10px; cursor: pointer; font-size: 15px; }
+
+.my-section { border-radius: 14px; padding: 14px; margin-bottom: 14px; border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); }
+.my-section.active { }
+.section-label { font-size: 12px; color: #94A3B8; margin-bottom: 10px; }
+.toggle-row { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.toggle { width: 44px; height: 24px; border-radius: 12px; background: rgba(255,255,255,0.15); position: relative; transition: background 0.2s; flex-shrink: 0; }
+.toggle.on { }
+.toggle-knob { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: white; transition: left 0.2s; }
+.toggle.on .toggle-knob { left: 23px; }
+.toggle-label { font-size: 14px; color: #E2F0FF; }
+
+.type-btns { display: flex; gap: 8px; margin-top: 12px; }
+.type-btn { flex: 1; padding: 10px; border-radius: 10px; border: 2px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: #94A3B8; font-size: 13px; cursor: pointer; }
+.type-btn.active { }
+
+.seats-label { font-size: 12px; color: #64748B; margin: 12px 0 8px; }
+.seats-btns { display: flex; gap: 6px; }
+.seat-btn { flex: 1; padding: 10px 0; border-radius: 8px; border: 2px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.04); color: #94A3B8; font-size: 13px; font-weight: 600; cursor: pointer; }
+.seat-btn.active { }
+
+.comment-label { font-size: 12px; color: #64748B; margin: 12px 0 8px; }
+.comment-input { width: 100%; background: rgba(255,255,255,0.06); border: 1.5px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 10px 12px; color: #E2F0FF; font-size: 13px; resize: none; outline: none; font-family: inherit; line-height: 1.6; }
+.comment-count { text-align: right; font-size: 11px; color: #475569; margin-top: 2px; }
+
+.others-title { font-size: 12px; color: #64748B; margin-bottom: 8px; }
+.other-card { background: rgba(255,255,255,0.04); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+.other-row { display: flex; align-items: center; justify-content: space-between; }
+.other-name { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #CBD5E1; }
+.other-dot { width: 10px; height: 10px; border-radius: 50%; }
+.other-type { font-size: 12px; }
+.other-comment { margin-top: 6px; font-size: 12px; color: #94A3B8; background: rgba(255,255,255,0.04); border-radius: 6px; padding: 5px 9px; }
+
+.save-btn { width: 100%; padding: 14px; border-radius: 12px; border: none; color: white; font-size: 15px; font-weight: 700; cursor: pointer; letter-spacing: 0.05em; margin-top: 4px; }
+.conflict-warn { font-size: 12px; color: #F59E0B; margin-top: 4px; }
+
+/* Settings */
+.settings-item { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.settings-emoji { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+.settings-input { flex: 1; background: rgba(255,255,255,0.06); border-radius: 10px; padding: 10px 14px; color: #E2F0FF; font-size: 14px; outline: none; font-family: inherit; }
+.del-btn { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: #64748B; width: 32px; height: 36px; cursor: pointer; font-size: 14px; flex-shrink: 0; }
+.del-confirm { display: flex; gap: 6px; }
+.del-yes { background: rgba(239,68,68,0.15); border: 1px solid #EF4444; border-radius: 8px; color: #EF4444; padding: 6px 10px; cursor: pointer; font-size: 12px; font-weight: 700; }
+.del-no { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; color: #94A3B8; padding: 6px 10px; cursor: pointer; font-size: 12px; }
+.add-member-btn { width: 100%; padding: 11px; border-radius: 10px; cursor: pointer; border: 1.5px dashed rgba(125,211,252,0.3); background: rgba(125,211,252,0.05); color: #7DD3FC; font-size: 14px; font-weight: 600; margin-bottom: 14px; }
+
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.spinning { animation: spin 1s linear infinite; display: inline-block; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Header -->
+  <div class="header">
+    <div class="header-top">
+      <div class="header-title">
+        <span class="icon">⛵</span>
+        <div>
+          <h1>BOAT SHARE</h1>
+          <p>共同所有モーターボート管理</p>
+        </div>
+      </div>
+      <div>
+        <button class="sync-btn" id="syncBtn" onclick="loadData()">
+          <span id="syncIcon">🔄</span>
+          <span id="syncLabel">更新</span>
+        </button>
+        <div class="sync-time" id="syncTime"></div>
+      </div>
+    </div>
+    <div class="member-tabs" id="memberTabs"></div>
+  </div>
+
+  <div class="content">
+    <div class="notice ok" id="notice">🔗 全員のデータがリアルタイムで共有されています</div>
+    <div class="month-nav">
+      <button class="nav-btn" onclick="changeMonth(-1)">‹</button>
+      <div class="month-label" id="monthLabel"></div>
+      <button class="nav-btn" onclick="changeMonth(1)">›</button>
+    </div>
+    <div class="day-headers" id="dayHeaders"></div>
+    <div class="calendar" id="calendar"></div>
+    <div class="legend">
+      <div class="legend-title">凡例</div>
+      <div class="legend-row">
+        <div class="legend-item"><div class="legend-dot" style="background:#888;opacity:0.7"></div>同乗OK</div>
+        <div class="legend-item"><div class="legend-dot" style="background:transparent;border:1.5px solid white"></div>専用希望</div>
+        <div class="legend-item"><div class="legend-dot" style="background:#F59E0B"></div>競合あり</div>
+      </div>
+      <div class="legend-row" id="memberLegend"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Day Modal -->
+<div class="modal-overlay" id="dayModal" style="display:none" onclick="closeDayModal(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div>
+        <div class="modal-date" id="modalDate"></div>
+        <div class="conflict-warn" id="conflictWarn" style="display:none">⚠️ 専用希望との競合があります</div>
+      </div>
+      <button class="close-btn" onclick="closeDayModal()">✕</button>
+    </div>
+
+    <div class="my-section" id="mySection">
+      <div class="section-label" id="mySectionLabel"></div>
+      <div class="toggle-row" onclick="toggleRequest()">
+        <div class="toggle" id="reqToggle"><div class="toggle-knob"></div></div>
+        <span class="toggle-label" id="reqLabel">利用希望なし</span>
+      </div>
+      <div id="reqOptions" style="display:none">
+        <div class="type-btns">
+          <button class="type-btn" id="btnShared" onclick="setExclusive(false)">👥 同乗OK</button>
+          <button class="type-btn" id="btnExclusive" onclick="setExclusive(true)">🔒 専用希望</button>
+        </div>
+        <div id="seatsSection">
+          <div class="seats-label">同乗可能人数（自分以外）</div>
+          <div class="seats-btns" id="seatsBtns"></div>
+        </div>
+        <div class="comment-label">💬 コメント（任意）</div>
+        <textarea class="comment-input" id="commentInput" rows="2" maxlength="80" placeholder="例：釣り予定、午前のみ、天気次第…" oninput="updateCommentCount()"></textarea>
+        <div class="comment-count" id="commentCount">0/80</div>
+      </div>
+    </div>
+
+    <div id="othersSection" style="display:none">
+      <div class="others-title">他のオーナーの予定</div>
+      <div id="othersList"></div>
+    </div>
+
+    <button class="save-btn" id="saveBtn" onclick="saveEntry()">保存する</button>
+  </div>
+</div>
+
+<!-- Settings Modal -->
+<div class="modal-overlay" id="settingsModal" style="display:none" onclick="closeSettings(event)">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-header">
+      <div style="font-size:18px;font-weight:700;color:#7DD3FC">⚙️ オーナー管理</div>
+      <button class="close-btn" onclick="closeSettings()">✕</button>
+    </div>
+    <div style="font-size:12px;color:#34D399;margin-bottom:14px">🔗 変更は全員に反映されます</div>
+    <div id="settingsList"></div>
+    <button class="add-member-btn" onclick="addMember()">＋ オーナーを追加</button>
+    <button class="save-btn" id="settingsSaveBtn" onclick="saveSettings()" style="background:linear-gradient(135deg,#0EA5E9,#0EA5E966)">保存する</button>
+  </div>
+</div>
+
+<script>
+const FIREBASE_URL = "https://boat-share-d38d5-default-rtdb.firebaseio.com";
+const EXTRA_COLORS = ["#A855F7","#EC4899","#F97316","#14B8A6","#6366F1","#84CC16"];
+const EXTRA_EMOJIS = ["🐙","🦀","🐠","🌺","⭐","🔱"];
+const DEFAULT_MEMBERS = [
+  {id:"A",name:"オーナーA",color:"#0EA5E9",emoji:"⚓"},
+  {id:"B",name:"オーナーB",color:"#F59E0B",emoji:"🌊"},
+  {id:"C",name:"オーナーC",color:"#10B981",emoji:"🐬"},
+  {id:"D",name:"オーナーD",color:"#EF4444",emoji:"🦈"},
+];
+
+let state = {
+  year: new Date().getFullYear(),
+  month: new Date().getMonth(),
+  members: DEFAULT_MEMBERS,
+  schedule: {},
+  currentUser: "A",
+  selectedDay: null,
+  requesting: false,
+  exclusive: false,
+  seats: 0,
+  settingsDraft: [],
+  settingsDeleteConfirm: null,
+};
+
+async function fbGet(path) {
+  const r = await fetch(`${FIREBASE_URL}/${path}.json`);
+  if (!r.ok) throw new Error("fetch error");
+  return r.json();
+}
+async function fbSet(path, data) {
+  const r = await fetch(`${FIREBASE_URL}/${path}.json`, {
+    method:"PUT", headers:{"Content-Type":"application/json"}, body:JSON.stringify(data)
+  });
+  if (!r.ok) throw new Error("set error");
+}
+
+async function loadData() {
+  const btn = document.getElementById("syncBtn");
+  const icon = document.getElementById("syncIcon");
+  const label = document.getElementById("syncLabel");
+  btn.className = "sync-btn syncing";
+  icon.className = "spinning";
+  label.textContent = "同期中…";
+  try {
+    const [sched, memb] = await Promise.all([fbGet("schedule"), fbGet("members")]);
+    if (sched) state.schedule = sched;
+    if (memb && Array.isArray(memb)) state.members = memb;
+    const now = new Date();
+    document.getElementById("syncTime").textContent = `最終同期 ${now.getHours()}:${String(now.getMinutes()).padStart(2,"0")}`;
+    btn.className = "sync-btn";
+    icon.className = "";
+    label.textContent = "更新";
+    document.getElementById("notice").className = "notice ok";
+    document.getElementById("notice").textContent = "🔗 全員のデータがリアルタイムで共有されています";
+  } catch(e) {
+    btn.className = "sync-btn error";
+    icon.className = "";
+    label.textContent = "エラー";
+    document.getElementById("notice").className = "notice err";
+    document.getElementById("notice").textContent = "⚠️ データの同期に失敗しました。「更新」ボタンを押してください。";
+  }
+  renderAll();
+}
+
+function dateKey(y,m,d) {
+  return `${y}-${String(m+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+}
+function getEntry(day) {
+  return state.schedule[dateKey(state.year,state.month,day)] || {};
+}
+
+function renderAll() {
+  renderMemberTabs();
+  renderCalendar();
+  renderLegend();
+}
+
+function renderMemberTabs() {
+  const el = document.getElementById("memberTabs");
+  el.innerHTML = state.members.map(m => {
+    const active = m.id === state.currentUser;
+    return `<button class="member-tab${active?" active":""}" 
+      style="border-color:${active?m.color:"rgba(255,255,255,0.1)"};background:${active?m.color+"22":"rgba(255,255,255,0.05)"};color:${active?m.color:"#94A3B8"}"
+      onclick="setUser('${m.id}')">${m.emoji} ${m.name}</button>`;
+  }).join("") + `<button class="settings-btn" onclick="openSettings()">⚙️</button>`;
+}
+
+function renderCalendar() {
+  const days = ["日","月","火","水","木","金","土"];
+  document.getElementById("monthLabel").textContent = `${state.year}年 ${state.month+1}月`;
+  document.getElementById("dayHeaders").innerHTML = days.map((d,i)=>
+    `<div class="day-header" style="color:${i===0?"#F87171":i===6?"#60A5FA":"#64748B"}">${d}</div>`
+  ).join("");
+
+  const firstDay = new Date(state.year, state.month, 1).getDay();
+  const daysInMonth = new Date(state.year, state.month+1, 0).getDate();
+  const today = new Date();
+  const member = state.members.find(m=>m.id===state.currentUser)||state.members[0];
+
+  let html = Array(firstDay).fill('<div></div>').join("");
+  for (let d=1; d<=daysInMonth; d++) {
+    const entry = getEntry(d);
+    const requesters = Object.keys(entry);
+    const myEntry = entry[state.currentUser];
+    const isToday = today.getFullYear()===state.year && today.getMonth()===state.month && today.getDate()===d;
+    const hasConflict = requesters.some(uid=>entry[uid]&&entry[uid].exclusive) && requesters.length>1;
+    const dow = (firstDay+d-1)%7;
+    const borderColor = isToday?"#7DD3FC":myEntry?member.color:"rgba(255,255,255,0.06)";
+    const bg = myEntry?`${member.color}18`:requesters.length>0?"rgba(255,255,255,0.06)":"rgba(255,255,255,0.03)";
+    const numColor = dow===0?"#F87171":dow===6?"#60A5FA":"#CBD5E1";
+    const dots = requesters.map(uid=>{
+      const md = state.members.find(x=>x.id===uid);
+      const color = md?md.color:"#888";
+      const opacity = entry[uid]&&entry[uid].exclusive?1:0.7;
+      const border = entry[uid]&&entry[uid].exclusive?"border:1px solid white;":"";
+      return `<div class="cal-dot" style="background:${color};opacity:${opacity};${border}"></div>`;
+    }).join("");
+    html += `<div class="cal-day${isToday?" today":""}" style="border-color:${borderColor};background:${bg}" onclick="openDay(${d})">
+      ${hasConflict?'<div class="conflict-badge"></div>':""}
+      <span class="cal-num" style="color:${numColor};font-weight:${isToday?700:500}">${d}</span>
+      <div class="cal-dots">${dots}</div>
+    </div>`;
+  }
+  document.getElementById("calendar").innerHTML = html;
+}
+
+function renderLegend() {
+  document.getElementById("memberLegend").innerHTML = state.members.map(m=>
+    `<div class="legend-item"><div class="legend-dot" style="background:${m.color}"></div>${m.emoji}${m.name}</div>`
+  ).join("");
+}
+
+function setUser(id) {
+  state.currentUser = id;
+  renderAll();
+}
+
+function changeMonth(d) {
+  state.month += d;
+  if (state.month < 0) { state.month=11; state.year--; }
+  if (state.month > 11) { state.month=0; state.year++; }
+  renderCalendar();
+}
+
+// Day Modal
+function openDay(day) {
+  state.selectedDay = day;
+  const entry = getEntry(day);
+  const myEntry = entry[state.currentUser];
+  const member = state.members.find(m=>m.id===state.currentUser)||state.members[0];
+  const dow = new Date(state.year,state.month,day).getDay();
+  const dowLabels = ["日","月","火","水","木","金","土"];
+  const dowColor = dow===0?"#F87171":dow===6?"#60A5FA":"#94A3B8";
+
+  state.requesting = !!myEntry;
+  state.exclusive = myEntry?.exclusive||false;
+  state.seats = myEntry?.seats||0;
+
+  document.getElementById("modalDate").innerHTML =
+    `${state.month+1}月${day}日<span class="modal-dow" style="color:${dowColor}">(${dowLabels[dow]})</span>`;
+
+  const mySection = document.getElementById("mySection");
+  mySection.style.background = state.requesting?`${member.color}18`:"rgba(255,255,255,0.04)";
+  mySection.style.borderColor = state.requesting?member.color:"rgba(255,255,255,0.1)";
+  document.getElementById("mySectionLabel").textContent = `${member.emoji} ${member.name}（あなた）`;
+
+  updateToggleUI(member);
+  renderSeatsButtons(member);
+
+  document.getElementById("commentInput").value = myEntry?.comment||"";
+  document.getElementById("commentCount").textContent = `${(myEntry?.comment||"").length}/80`;
+
+  // Others
+  const others = state.members.filter(m=>m.id!==state.currentUser && entry[m.id]);
+  const othersSection = document.getElementById("othersSection");
+  if (others.length > 0) {
+    othersSection.style.display = "block";
+    document.getElementById("othersList").innerHTML = others.map(m=>{
+      const e = entry[m.id];
+      const typeHtml = e.exclusive
+        ? `<span style="color:#F87171">🔒 専用希望</span>`
+        : `<span style="color:#34D399">👥 同乗OK（+${e.seats}名）</span>`;
+      const commentHtml = e.comment
+        ? `<div class="other-comment" style="border-left:2px solid ${m.color}66">💬 ${e.comment}</div>` : "";
+      return `<div class="other-card" style="border:1px solid ${m.color}44">
+        <div class="other-row">
+          <div class="other-name"><div class="other-dot" style="background:${m.color}"></div>${m.emoji} ${m.name}</div>
+          <div class="other-type">${typeHtml}</div>
+        </div>${commentHtml}
+      </div>`;
+    }).join("");
+    const hasConflict = others.some(m=>entry[m.id]?.exclusive) && state.requesting;
+    document.getElementById("conflictWarn").style.display = hasConflict?"block":"none";
+  } else {
+    othersSection.style.display = "none";
+    document.getElementById("conflictWarn").style.display = "none";
+  }
+
+  const saveBtn = document.getElementById("saveBtn");
+  saveBtn.style.background = `linear-gradient(135deg,${member.color},${member.color}99)`;
+
+  document.getElementById("dayModal").style.display = "flex";
+}
+
+function updateToggleUI(member) {
+  const toggle = document.getElementById("reqToggle");
+  const label = document.getElementById("reqLabel");
+  const opts = document.getElementById("reqOptions");
+  if (state.requesting) {
+    toggle.className = "toggle on";
+    toggle.style.background = member.color;
+    label.textContent = "利用希望あり";
+    opts.style.display = "block";
+    updateTypeButtons(member);
+    updateSeatsUI(member);
+  } else {
+    toggle.className = "toggle";
+    toggle.style.background = "rgba(255,255,255,0.15)";
+    label.textContent = "利用希望なし";
+    opts.style.display = "none";
+  }
+  const mySection = document.getElementById("mySection");
+  mySection.style.background = state.requesting?`${member.color}18`:"rgba(255,255,255,0.04)";
+  mySection.style.borderColor = state.requesting?member.color:"rgba(255,255,255,0.1)";
+}
+
+function updateTypeButtons(member) {
+  const btnS = document.getElementById("btnShared");
+  const btnE = document.getElementById("btnExclusive");
+  btnS.style.borderColor = !state.exclusive?member.color:"rgba(255,255,255,0.1)";
+  btnS.style.background = !state.exclusive?`${member.color}22`:"rgba(255,255,255,0.04)";
+  btnS.style.color = !state.exclusive?member.color:"#94A3B8";
+  btnE.style.borderColor = state.exclusive?member.color:"rgba(255,255,255,0.1)";
+  btnE.style.background = state.exclusive?`${member.color}22`:"rgba(255,255,255,0.04)";
+  btnE.style.color = state.exclusive?member.color:"#94A3B8";
+  document.getElementById("seatsSection").style.display = state.exclusive?"none":"block";
+}
+
+function renderSeatsButtons(member) {
+  const el = document.getElementById("seatsBtns");
+  el.innerHTML = [0,1,2,3,4,5,6].map(n=>`
+    <button class="seat-btn${state.seats===n?" active":""}"
+      style="border-color:${state.seats===n?member.color:"rgba(255,255,255,0.1)"};background:${state.seats===n?member.color+"22":"rgba(255,255,255,0.04)"};color:${state.seats===n?member.color:"#94A3B8"}"
+      onclick="setSeat(${n})">${n===0?"0":"+"+n}</button>`).join("");
+}
+
+function updateSeatsUI(member) {
+  renderSeatsButtons(member);
+}
+
+function toggleRequest() {
+  state.requesting = !state.requesting;
+  const member = state.members.find(m=>m.id===state.currentUser)||state.members[0];
+  updateToggleUI(member);
+}
+
+function setExclusive(val) {
+  state.exclusive = val;
+  const member = state.members.find(m=>m.id===state.currentUser)||state.members[0];
+  updateTypeButtons(member);
+}
+
+function setSeat(n) {
+  state.seats = n;
+  const member = state.members.find(m=>m.id===state.currentUser)||state.members[0];
+  renderSeatsButtons(member);
+}
+
+function updateCommentCount() {
+  const v = document.getElementById("commentInput").value;
+  document.getElementById("commentCount").textContent = `${v.length}/80`;
+}
+
+async function saveEntry() {
+  const btn = document.getElementById("saveBtn");
+  btn.textContent = "保存中…";
+  btn.disabled = true;
+  const key = dateKey(state.year, state.month, state.selectedDay);
+  const newSchedule = {...state.schedule};
+  const dayData = {...(newSchedule[key]||{})};
+  if (state.requesting) {
+    dayData[state.currentUser] = {
+      exclusive: state.exclusive,
+      seats: state.exclusive?0:state.seats,
+      comment: document.getElementById("commentInput").value
+    };
+  } else {
+    delete dayData[state.currentUser];
+  }
+  newSchedule[key] = dayData;
+  state.schedule = newSchedule;
+  try {
+    await fbSet("schedule", newSchedule);
+  } catch { }
+  btn.textContent = "保存する";
+  btn.disabled = false;
+  closeDayModal();
+  renderCalendar();
+}
+
+function closeDayModal(e) {
+  if (e && e.target !== document.getElementById("dayModal")) return;
+  document.getElementById("dayModal").style.display = "none";
+}
+
+// Settings
+function openSettings() {
+  state.settingsDraft = state.members.map(m=>({...m}));
+  state.settingsDeleteConfirm = null;
+  renderSettingsList();
+  document.getElementById("settingsModal").style.display = "flex";
+}
+
+function renderSettingsList() {
+  const el = document.getElementById("settingsList");
+  el.innerHTML = state.settingsDraft.map((m,i)=>{
+    const delHtml = state.settingsDraft.length > 1
+      ? state.settingsDeleteConfirm === m.id
+        ? `<div class="del-confirm"><button class="del-yes" onclick="confirmDelete('${m.id}')">削除</button><button class="del-no" onclick="cancelDelete()">戻る</button></div>`
+        : `<button class="del-btn" onclick="askDelete('${m.id}')">🗑</button>`
+      : "";
+    return `<div class="settings-item">
+      <div class="settings-emoji" style="background:${m.color}22;border:1.5px solid ${m.color}">${m.emoji}</div>
+      <input class="settings-input" style="border:1.5px solid ${m.color}66" value="${m.name}" maxlength="12" oninput="updateDraftName('${m.id}',this.value)">
+      ${delHtml}
+    </div>`;
+  }).join("");
+}
+
+function updateDraftName(id, val) {
+  state.settingsDraft = state.settingsDraft.map(m=>m.id===id?{...m,name:val}:m);
+}
+function askDelete(id) { state.settingsDeleteConfirm=id; renderSettingsList(); }
+function cancelDelete() { state.settingsDeleteConfirm=null; renderSettingsList(); }
+function confirmDelete(id) {
+  state.settingsDraft = state.settingsDraft.filter(m=>m.id!==id);
+  state.settingsDeleteConfirm = null;
+  renderSettingsList();
+}
+function addMember() {
+  if (state.settingsDraft.length>=10) return;
+  const usedColors = new Set(state.settingsDraft.map(m=>m.color));
+  const color = EXTRA_COLORS.find(c=>!usedColors.has(c))||EXTRA_COLORS[state.settingsDraft.length%EXTRA_COLORS.length];
+  const emoji = EXTRA_EMOJIS[(state.settingsDraft.length-4+EXTRA_EMOJIS.length)%EXTRA_EMOJIS.length];
+  state.settingsDraft.push({id:`owner_${Date.now()}`,name:`オーナー${state.settingsDraft.length+1}`,color,emoji});
+  renderSettingsList();
+}
+async function saveSettings() {
+  const btn = document.getElementById("settingsSaveBtn");
+  btn.textContent = "保存中…"; btn.disabled = true;
+  state.members = state.settingsDraft.map(m=>({...m,name:m.name||"オーナー"}));
+  if (!state.members.find(m=>m.id===state.currentUser)) state.currentUser = state.members[0].id;
+  try { await fbSet("members", state.members); } catch {}
+  btn.textContent = "保存する"; btn.disabled = false;
+  closeSettings();
+  renderAll();
+}
+function closeSettings(e) {
+  if (e && e.target !== document.getElementById("settingsModal")) return;
+  document.getElementById("settingsModal").style.display = "none";
+}
+
+// Init
+document.getElementById("app").style.display = "block";
+loadData();
+setInterval(loadData, 30000);
+</script>
+</body>
+</html>
